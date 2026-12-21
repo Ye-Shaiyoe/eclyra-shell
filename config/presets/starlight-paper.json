@@ -1,0 +1,22 @@
+{
+  "name": "Starlight Paper",
+  "id": "starlight-paper",
+  "mode": "light",
+  "source": "preset",
+  "wallpaper": "",
+  "colors": {
+    "background": "#F4F5FA",
+    "surface": "#FFFFFF",
+    "surfaceElevated": "#E9ECF5",
+    "primary": "#5B4EE6",
+    "secondary": "#0284C7",
+    "textPrimary": "#141827",
+    "textSecondary": "#525B78",
+    "border": "#141827",
+    "hover": "#141827",
+    "active": "#5B4EE6",
+    "warning": "#D97706",
+    "error": "#DC2626",
+    "success": "#059669"
+  }
+}

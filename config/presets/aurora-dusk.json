@@ -1,0 +1,22 @@
+{
+  "name": "Aurora Dusk",
+  "id": "aurora-dusk",
+  "mode": "dark",
+  "source": "preset",
+  "wallpaper": "",
+  "colors": {
+    "background": "#091117",
+    "surface": "#0F1B24",
+    "surfaceElevated": "#172734",
+    "primary": "#5EEAD4",
+    "secondary": "#C084FC",
+    "textPrimary": "#E4F4F5",
+    "textSecondary": "#85A3AD",
+    "border": "#5EEAD4",
+    "hover": "#FFFFFF",
+    "active": "#5EEAD4",
+    "warning": "#FBBF24",
+    "error": "#FB7185",
+    "success": "#34D399"
+  }
+}

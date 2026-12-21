@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""
+eclyra-drift-bridge — Lightweight throttled IPC adapter for DriftWM 0.23.0.
+
+Why this exists:
+  `driftwm msg subscribe --json` streams one full JSON snapshot per rendered
+  frame during camera pans and window drags. Parsing every frame inside QML
+  wastes CPU on modest laptops (e.g. i5-8350U / UHD 620).
+
+This adapter:
+  - Emits discrete changes immediately (focus, window inventory/titles/pin/suspend,
+    layout, bookmark changes, canvas bounds).
+  - Coalesces high-frequency camera/zoom/geometry updates to max ~12 Hz (default).
+  - Outputs compact single-line JSON suitable for Quickshell SplitParser or
+    Waybar custom modules (--waybar).
+"""
+
+import argparse
+import json
+import signal
+import subprocess
+import sys
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+
+class DriftBridge:
+    def __init__(self, interval: float = 0.083, waybar: bool = False, bookmark_refresh: float = 5.0):
+        self.interval = max(0.03, interval)
+        self.waybar = waybar
+        self.bookmark_refresh = bookmark_refresh
+        self.running = True
+        self.last_emit_time = 0.0
+        self.last_discrete_key: Optional[Any] = None
+        self.last_full_key: Optional[Any] = None
+        self.pending_payload: Optional[Dict[str, Any]] = None
+        self.bookmarks: Dict[str, List[float]] = {}
+        self.last_bookmark_fetch = 0.0
+
+    def fetch_bookmarks(self, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and (now - self.last_bookmark_fetch) < self.bookmark_refresh:
+            return
+        self.last_bookmark_fetch = now
+        try:
+            proc = subprocess.run(
+                ["driftwm", "msg", "--json", "bookmark"],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                data = json.loads(proc.stdout)
+                bm = data.get("Ok", {}).get("Bookmarks")
+                if isinstance(bm, dict):
+                    self.bookmarks = bm
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+
+    @staticmethod
+    def unwrap_state(obj: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if "State" in obj and isinstance(obj["State"], dict):
+            return obj["State"]
+        ok = obj.get("Ok")
+        if isinstance(ok, dict) and isinstance(ok.get("State"), dict):
+            return ok["State"]
+        return None
+
+    def normalize(self, state: Dict[str, Any]) -> Dict[str, Any]:
+        cam = state.get("camera") or [0.0, 0.0]
+        zoom = float(state.get("zoom") if state.get("zoom") is not None else 1.0)
+        canvas = state.get("canvas") or {}
+        raw_windows = state.get("windows") or []
+        raw_outputs = state.get("outputs") or []
+
+        windows = []
+        focused_win = None
+        for w in raw_windows:
+            if not isinstance(w, dict):
+                continue
+            is_widget = bool(w.get("is_widget", False))
+            if is_widget:
+                continue
+            pos = w.get("pos") or [0.0, 0.0]
+            size = w.get("size") or [0.0, 0.0]
+            entry = {
+                "id": w.get("id"),
+                "app_id": w.get("app_id") or "",
+                "title": w.get("title") or "",
+                "focused": bool(w.get("is_focused", w.get("focused", False))),
+                "pinned": bool(w.get("pinned", w.get("is_pinned", False))),
+                "suspended": bool(w.get("suspended", False)),
+                "pos": [round(float(pos[0]), 1), round(float(pos[1]), 1)] if len(pos) >= 2 else [0.0, 0.0],
+                "size": [round(float(size[0]), 1), round(float(size[1]), 1)] if len(size) >= 2 else [0.0, 0.0],
+            }
+            windows.append(entry)
+            if entry["focused"]:
+                focused_win = entry
+
+        # Extract embedded bookmarks if present, otherwise keep cached query result
+        if isinstance(state.get("bookmarks"), dict):
+            self.bookmarks = state["bookmarks"]
+
+        outputs = []
+        for o in raw_outputs:
+            if not isinstance(o, dict):
+                continue
+            outputs.append({
+                "name": o.get("name") or "",
+                "viewport": o.get("viewport") or o.get("size") or [],
+            })
+
+        nearest_bookmark = ""
+        if self.bookmarks and len(cam) >= 2:
+            best_dist = float("inf")
+            for name, coord in self.bookmarks.items():
+                if not isinstance(coord, list) or len(coord) < 2:
+                    continue
+                dx = float(cam[0]) - float(coord[0])
+                dy = float(cam[1]) - float(coord[1])
+                d2 = dx * dx + dy * dy
+                if d2 < best_dist:
+                    best_dist = d2
+                    nearest_bookmark = str(name)
+            # Only consider "at" a bookmark within a generous region radius (950 px)
+            if best_dist > 950.0 * 950.0:
+                nearest_bookmark = ""
+
+        return {
+            "connected": True,
+            "camera": [round(float(cam[0]), 1), round(float(cam[1]), 1)] if len(cam) >= 2 else [0.0, 0.0],
+            "zoom": round(zoom, 3),
+            "canvas": canvas,
+            "layout": state.get("layout") or state.get("keyboard_layout") or "",
+            "capsLock": bool(state.get("caps_lock", False)),
+            "numLock": bool(state.get("num_lock", False)),
+            "activeBookmark": nearest_bookmark,
+            "bookmarks": [
+                {"name": str(k), "x": round(float(v[0]), 1), "y": round(float(v[1]), 1)}
+                for k, v in sorted(self.bookmarks.items(), key=lambda kv: str(kv[0]))
+                if isinstance(v, list) and len(v) >= 2
+            ],
+            "focused": focused_win,
+            "windowCount": len(windows),
+            "windows": windows,
+            "outputs": outputs,
+        }
+
+    def format_output(self, payload: Dict[str, Any]) -> str:
+        if not self.waybar:
+            return json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+
+        focused = payload.get("focused")
+        bm = payload.get("activeBookmark") or "canvas"
+        zoom_pct = int(round(float(payload.get("zoom", 1.0)) * 100))
+        title = ""
+        if isinstance(focused, dict):
+            title = (focused.get("title") or focused.get("app_id") or "").strip()
+        if len(title) > 36:
+            title = title[:35] + "…"
+        text = f"✦ {bm} · {zoom_pct}%"
+        if title:
+            text += f"  │  {title}"
+        tooltip = f"DriftWM • Region: {bm} • Zoom: {zoom_pct}% • Windows: {payload.get('windowCount', 0)}"
+        return json.dumps({"text": text, "tooltip": tooltip, "class": "connected"}, separators=(",", ":"), ensure_ascii=False)
+
+    def emit(self, payload: Dict[str, Any]) -> None:
+        sys.stdout.write(self.format_output(payload) + "\n")
+        sys.stdout.flush()
+        self.last_emit_time = time.monotonic()
+        self.pending_payload = None
+
+    def process_line(self, line: str, force_bookmarks: bool = False) -> None:
+        line = line.strip()
+        if not line:
+            return
+        try:
+            raw = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(raw, dict):
+            return
+        state = self.unwrap_state(raw)
+        if state is None:
+            return
+
+        if not isinstance(state.get("bookmarks"), dict):
+            self.fetch_bookmarks(force=force_bookmarks)
+
+        payload = self.normalize(state)
+        discrete_key = (
+            payload["layout"],
+            payload["capsLock"],
+            payload["activeBookmark"],
+            payload["windowCount"],
+            tuple(
+                (w["id"], w["app_id"], w["title"], w["focused"], w["pinned"], w["suspended"])
+                for w in payload["windows"]
+            ),
+            tuple((b["name"], b["x"], b["y"]) for b in payload["bookmarks"]),
+        )
+        full_key = (
+            discrete_key,
+            tuple(payload["camera"]),
+            payload["zoom"],
+            tuple((w["pos"][0], w["pos"][1], w["size"][0], w["size"][1]) for w in payload["windows"]),
+        )
+
+        if full_key == self.last_full_key and not force_bookmarks:
+            return
+
+        now = time.monotonic()
+        if discrete_key != self.last_discrete_key or force_bookmarks:
+            self.last_discrete_key = discrete_key
+            self.last_full_key = full_key
+            self.emit(payload)
+            return
+
+        # Coalesce camera / zoom / window-drag frames
+        if (now - self.last_emit_time) >= self.interval:
+            self.last_full_key = full_key
+            self.emit(payload)
+        else:
+            self.pending_payload = payload
+            self.last_full_key = full_key
+
+    def flush_pending(self) -> None:
+        if self.pending_payload is not None and (time.monotonic() - self.last_emit_time) >= self.interval:
+            self.emit(self.pending_payload)
+
+    def emit_disconnected(self) -> None:
+        payload = {
+            "connected": False,
+            "camera": [0.0, 0.0],
+            "zoom": 1.0,
+            "canvas": {},
+            "layout": "",
+            "capsLock": False,
+            "numLock": False,
+            "activeBookmark": "",
+            "bookmarks": [],
+            "focused": None,
+            "windowCount": 0,
+            "windows": [],
+            "outputs": [],
+        }
+        if self.waybar:
+            sys.stdout.write(json.dumps({"text": "✦ driftwm", "tooltip": "DriftWM IPC disconnected", "class": "disconnected"}) + "\n")
+            sys.stdout.flush()
+        else:
+            self.emit(payload)
+
+    def run_once(self) -> int:
+        try:
+            proc = subprocess.run(
+                ["driftwm", "msg", "--json", "state"],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            self.emit_disconnected()
+            return 1
+        if proc.returncode != 0 or not proc.stdout.strip():
+            self.emit_disconnected()
+            return 1
+        self.process_line(proc.stdout, force_bookmarks=True)
+        return 0
+
+    def run_stdin(self) -> int:
+        for line in sys.stdin:
+            self.process_line(line)
+        if self.pending_payload is not None:
+            self.emit(self.pending_payload)
+        return 0
+
+    def run_subscribe(self) -> int:
+        force_refresh = {"flag": False}
+
+        def _handle_usr1(_signum: int, _frame: Any) -> None:
+            force_refresh["flag"] = True
+
+        def _handle_term(_signum: int, _frame: Any) -> None:
+            self.running = False
+
+        signal.signal(signal.SIGUSR1, _handle_usr1)
+        signal.signal(signal.SIGTERM, _handle_term)
+        signal.signal(signal.SIGINT, _handle_term)
+
+        while self.running:
+            proc: Optional[subprocess.Popen] = None
+            try:
+                proc = subprocess.Popen(
+                    ["driftwm", "msg", "subscribe", "--json"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    bufsize=1,
+                )
+            except OSError:
+                self.emit_disconnected()
+                time.sleep(2.0)
+                continue
+
+            import select
+
+            assert proc.stdout is not None
+            fd = proc.stdout.fileno()
+            while self.running and proc.poll() is None:
+                timeout = self.interval if self.pending_payload is not None else 1.0
+                ready, _, _ = select.select([fd], [], [], timeout)
+                if force_refresh["flag"]:
+                    force_refresh["flag"] = False
+                    self.fetch_bookmarks(force=True)
+                    self.run_once()
+                if ready:
+                    line = proc.stdout.readline()
+                    if not line:
+                        break
+                    self.process_line(line)
+                else:
+                    self.flush_pending()
+
+            if proc and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+
+            if self.running:
+                self.emit_disconnected()
+                time.sleep(1.5)
+        return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Throttled DriftWM IPC bridge for ECLYRA-SHELL")
+    parser.add_argument("--interval", type=float, default=0.083, help="Min seconds between pan/zoom frames (default: 0.083 ~= 12Hz)")
+    parser.add_argument("--waybar", action="store_true", help="Emit Waybar custom-module JSON lines")
+    parser.add_argument("--once", action="store_true", help="Fetch a single state snapshot and exit")
+    parser.add_argument("--stdin", action="store_true", help="Read JSON snapshots from stdin (for testing)")
+    args = parser.parse_args()
+
+    bridge = DriftBridge(interval=args.interval, waybar=args.waybar)
+    if args.stdin:
+        return bridge.run_stdin()
+    if args.once:
+        return bridge.run_once()
+    return bridge.run_subscribe()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

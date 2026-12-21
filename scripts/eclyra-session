@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# eclyra-session — Start ECLYRA-SHELL cleanly inside DriftWM.
+# Guarantees Quickshell and Waybar never run simultaneously as competing bars.
+# Usage: eclyra-session [--mode quickshell|waybar] [--no-idle] [--no-wallpaper]
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export ECLYRA_ROOT="${ECLYRA_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+export ECLYRA_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/eclyra"
+export ECLYRA_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/eclyra"
+export PATH="$SCRIPT_DIR:$PATH"
+
+MODE="${ECLYRA_DEFAULT_MODE:-quickshell}"
+ENABLE_IDLE="${ECLYRA_ENABLE_IDLE:-1}"
+ENABLE_WALLPAPER=1
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --mode)
+      MODE="${2:-quickshell}"
+      shift 2
+      ;;
+    --no-idle)
+      ENABLE_IDLE=0
+      shift
+      ;;
+    --no-wallpaper)
+      ENABLE_WALLPAPER=0
+      shift
+      ;;
+    -h|--help)
+      echo "Usage: eclyra-session [--mode quickshell|waybar] [--no-idle] [--no-wallpaper]"
+      exit 0
+      ;;
+    *)
+      echo "eclyra-session: unknown argument '$1'" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ "$MODE" != "quickshell" && "$MODE" != "waybar" ]]; then
+  echo "eclyra-session: invalid mode '$MODE' (expected quickshell or waybar)" >&2
+  exit 1
+fi
+
+mkdir -p "$ECLYRA_STATE_DIR" "$ECLYRA_CACHE_DIR"
+
+# Prevent launching two competing ECLYRA sessions on the same Wayland display
+LOCK_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+LOCK_FILE="$LOCK_DIR/eclyra-session-${WAYLAND_DISPLAY:-default}.lock"
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+  echo "eclyra-session: already running for WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-default}" >&2
+  exit 0
+fi
+
+# Ensure semantic color tokens exist before starting either UI engine
+"$SCRIPT_DIR/eclyra-theme" ensure
+
+# Cleanly stop the opposite bar if switching modes
+stop_opposite() {
+  if [[ "$MODE" == "quickshell" ]]; then
+    pkill -x waybar >/dev/null 2>&1 || true
+  else
+    pkill -f "quickshell.*eclyra" >/dev/null 2>&1 || true
+  fi
+}
+stop_opposite
+
+# Restore wallpaper via lightweight awww-daemon (close lock FD so daemon never pins session lock)
+if (( ENABLE_WALLPAPER == 1 )); then
+  "$SCRIPT_DIR/eclyra-wallpaper" restore </dev/null >/dev/null 2>&1 9>&- &
+fi
+
+# Optional idle auto-lock + DPMS off (skipped inside nested winit dev sessions)
+IDLE_PID=""
+if (( ENABLE_IDLE == 1 )) && command -v swayidle >/dev/null 2>&1; then
+  if [[ -z "${DISPLAY:-}" || "${XDG_SESSION_TYPE:-wayland}" == "wayland" ]]; then
+    # Use standard conservative laptop timers: 5m lock, 10m screen off
+    swayidle -w \
+      timeout 300 "$SCRIPT_DIR/eclyra-lock" \
+      timeout 600 'wlopm --off "*" 2>/dev/null || true' \
+      resume 'wlopm --on "*" 2>/dev/null || true' \
+      before-sleep "$SCRIPT_DIR/eclyra-lock" </dev/null >/dev/null 2>&1 9>&- &
+    IDLE_PID=$!
+  fi
+fi
+
+QS_PID_FILE="$LOCK_DIR/eclyra-qs-${WAYLAND_DISPLAY:-default}.pid"
+SHELL_PID=""
+cleanup() {
+  if [[ -n "$SHELL_PID" ]]; then
+    kill "$SHELL_PID" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$IDLE_PID" ]]; then
+    kill "$IDLE_PID" >/dev/null 2>&1 || true
+  fi
+  rm -f "$QS_PID_FILE"
+}
+trap cleanup EXIT INT TERM
+
+if [[ "$MODE" == "quickshell" ]]; then
+  if ! command -v quickshell >/dev/null 2>&1; then
+    echo "eclyra-session: quickshell not found; falling back to waybar" >&2
+    MODE="waybar"
+  fi
+fi
+
+if [[ "$MODE" == "quickshell" ]]; then
+  quickshell -p "$ECLYRA_ROOT/quickshell" 9>&- &
+  SHELL_PID=$!
+  printf '%s\n' "$SHELL_PID" > "$QS_PID_FILE"
+  wait "$SHELL_PID"
+else
+  if ! command -v waybar >/dev/null 2>&1; then
+    echo "eclyra-session: waybar not found" >&2
+    exit 1
+  fi
+  rm -f "$QS_PID_FILE"
+  RUNTIME_WAYBAR_CSS="$ECLYRA_STATE_DIR/waybar-style.css"
+  {
+    printf '@import url("file://%s/colors.css");\n' "$ECLYRA_STATE_DIR"
+    cat "$ECLYRA_ROOT/config/waybar/style.css"
+  } > "$RUNTIME_WAYBAR_CSS"
+  waybar -c "$ECLYRA_ROOT/config/waybar/config.jsonc" -s "$RUNTIME_WAYBAR_CSS" 9>&- &
+  SHELL_PID=$!
+  wait "$SHELL_PID"
+fi

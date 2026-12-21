@@ -1,0 +1,72 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 30,
+  "margin-top": 4,
+  "margin-left": 6,
+  "margin-right": 6,
+  "spacing": 6,
+
+  "modules-left": ["custom/eclyra", "custom/drift"],
+  "modules-center": ["clock"],
+  "modules-right": ["tray", "network", "pulseaudio", "battery", "custom/lock"],
+
+  "custom/eclyra": {
+    "format": "✦",
+    "tooltip": false,
+    "on-click": "fuzzel --config ~/.local/state/eclyra/fuzzel.ini"
+  },
+
+  "custom/drift": {
+    "exec": "eclyra-drift-bridge --waybar --interval 0.12",
+    "return-type": "json",
+    "restart-interval": 2,
+    "on-click": "driftwm msg action zoom-to-fit",
+    "on-scroll-up": "driftwm msg zoom 1.0",
+    "on-scroll-down": "driftwm msg zoom 0.65"
+  },
+
+  "clock": {
+    "format": "{:%a %d %b  ·  %H:%M}",
+    "tooltip-format": "<big>{:%B %Y}</big>\n<tt><small>{calendar}</small></tt>"
+  },
+
+  "tray": {
+    "icon-size": 14,
+    "spacing": 6
+  },
+
+  "network": {
+    "format-wifi": "󰤨  {signalStrength}%",
+    "format-ethernet": "󰈀  ETH",
+    "format-disconnected": "󰤮  Off",
+    "tooltip-format": "{ifname}: {essid} ({ipaddr})"
+  },
+
+  "pulseaudio": {
+    "format": "{icon}  {volume}%",
+    "format-muted": "󰝟  M",
+    "format-icons": {
+      "default": ["󰕿", "󰖀", "󰕾"]
+    },
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "on-scroll-up": "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+",
+    "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+  },
+
+  "battery": {
+    "format": "{icon}  {capacity}%",
+    "format-charging": "󰂄  {capacity}%",
+    "format-icons": ["󰂎", "󰁺", "󰁻", "󰁽", "󰁿", "󰂁", "󰁹"],
+    "states": {
+      "warning": 20,
+      "critical": 10
+    }
+  },
+
+  "custom/lock": {
+    "format": "󰌾",
+    "tooltip": false,
+    "on-click": "eclyra-lock --fallback"
+  }
+}

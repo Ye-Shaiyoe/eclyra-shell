@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# eclyra-ipc — Call ECLYRA Quickshell IPC handlers reliably regardless of install path.
+# Resolves the running Quickshell PID for the active WAYLAND_DISPLAY first, then falls
+# back to ECLYRA_ROOT/quickshell.
+
+set -euo pipefail
+
+if [[ $# -lt 1 ]]; then
+  echo "Usage: eclyra-ipc <handler> [args...]" >&2
+  exit 1
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ECLYRA_ROOT="${ECLYRA_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+PID_FILE="$RUNTIME_DIR/eclyra-qs-${WAYLAND_DISPLAY:-default}.pid"
+
+if ! command -v quickshell >/dev/null 2>&1; then
+  echo "eclyra-ipc: quickshell not found" >&2
+  exit 1
+fi
+
+if [[ -f "$PID_FILE" ]]; then
+  qs_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if [[ "$qs_pid" =~ ^[0-9]+$ ]] && kill -0 "$qs_pid" >/dev/null 2>&1; then
+    exec quickshell ipc --pid "$qs_pid" call eclyra "$@"
+  fi
+fi
+
+if [[ -f "$ECLYRA_ROOT/quickshell/shell.qml" ]]; then
+  exec quickshell ipc -p "$ECLYRA_ROOT/quickshell" call eclyra "$@"
+fi
+
+echo "eclyra-ipc: no running ECLYRA Quickshell instance found" >&2
+exit 1

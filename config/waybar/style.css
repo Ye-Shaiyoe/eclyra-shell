@@ -1,0 +1,87 @@
+/* ECLYRA-SHELL — Ultra-Light Waybar Fallback Profile */
+/* Note: eclyra-session prepends @import for $ECLYRA_STATE_DIR/colors.css at runtime */
+
+* {
+  font-family: "Google Sans", "Space Grotesk", "BlexMono Nerd Font", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  border: none;
+  box-shadow: none;
+  min-height: 0;
+}
+
+window#waybar {
+  background: transparent;
+  color: @eclyra_text;
+}
+
+window#waybar > box {
+  background-color: @eclyra_surface;
+  border: 1px solid @eclyra_border;
+  border-radius: 10px;
+  padding: 0 8px;
+}
+
+#custom-eclyra {
+  color: @eclyra_primary;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0 8px 0 4px;
+}
+
+#custom-drift {
+  color: @eclyra_text_dim;
+  padding: 2px 10px;
+  margin: 4px 0;
+  border-radius: 999px;
+  background-color: @eclyra_hover;
+}
+
+#clock {
+  font-family: "Space Grotesk", sans-serif;
+  font-weight: 600;
+  color: @eclyra_text;
+  padding: 0 10px;
+}
+
+#tray,
+#network,
+#pulseaudio,
+#battery,
+#custom-lock {
+  padding: 2px 8px;
+  margin: 4px 1px;
+  border-radius: 6px;
+  color: @eclyra_text_dim;
+}
+
+#network:hover,
+#pulseaudio:hover,
+#battery:hover,
+#custom-lock:hover,
+#custom-drift:hover {
+  background-color: @eclyra_hover;
+  color: @eclyra_text;
+}
+
+#pulseaudio.muted {
+  color: @eclyra_error;
+}
+
+#battery.charging {
+  color: @eclyra_success;
+}
+
+#battery.warning {
+  color: @eclyra_warning;
+}
+
+#battery.critical {
+  color: @eclyra_error;
+}
+
+#custom-lock {
+  color: @eclyra_primary;
+  padding: 2px 8px;
+}

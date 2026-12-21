@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# eclyra-lock — Secure Wayland session lock.
+# Tries Quickshell native WlSessionLock + PamContext first, falls back to themed swaylock.
+# Never implements custom password storage or fake authentication.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/eclyra"
+PALETTE_FILE="$STATE_DIR/palette.json"
+LAST_WP_FILE="$STATE_DIR/wallpaper"
+
+force_fallback=0
+if [[ "${1:-}" == "--fallback" ]]; then
+  force_fallback=1
+fi
+
+# Prevent duplicate swaylock processes
+if pgrep -x swaylock >/dev/null 2>&1; then
+  exit 0
+fi
+
+# 1. Try Quickshell native WlSessionLock + PamContext via eclyra-ipc
+if (( force_fallback == 0 )) && [[ -x "$SCRIPT_DIR/eclyra-ipc" ]]; then
+  if "$SCRIPT_DIR/eclyra-ipc" lock >/dev/null 2>&1; then
+    exit 0
+  fi
+fi
+
+# 2. Trusted fallback: swaylock themed directly from palette.json
+if ! command -v swaylock >/dev/null 2>&1; then
+  echo "eclyra-lock: neither Quickshell lock nor swaylock is available" >&2
+  exit 1
+fi
+
+bg="0b0d18"
+surface="121626"
+primary="a78bfa"
+secondary="7dd3fc"
+text="e6e9f5"
+err="f87171"
+ok="34d399"
+
+if [[ -f "$PALETTE_FILE" ]] && command -v jq >/dev/null 2>&1; then
+  bg="$(jq -r '.colors.background // "#0b0d18"' "$PALETTE_FILE" | tr -d '#')"
+  surface="$(jq -r '.colors.surface // "#121626"' "$PALETTE_FILE" | tr -d '#')"
+  primary="$(jq -r '.colors.primary // "#a78bfa"' "$PALETTE_FILE" | tr -d '#')"
+  secondary="$(jq -r '.colors.secondary // "#7dd3fc"' "$PALETTE_FILE" | tr -d '#')"
+  text="$(jq -r '.colors.textPrimary // "#e6e9f5"' "$PALETTE_FILE" | tr -d '#')"
+  err="$(jq -r '.colors.error // "#f87171"' "$PALETTE_FILE" | tr -d '#')"
+  ok="$(jq -r '.colors.success // "#34d399"' "$PALETTE_FILE" | tr -d '#')"
+fi
+
+args=(
+  --daemonize
+  --show-failed-attempts
+  --ignore-empty-password
+  --color "$bg"
+  --inside-color "${surface}cc"
+  --inside-clear-color "${surface}cc"
+  --inside-ver-color "${surface}cc"
+  --inside-wrong-color "${surface}cc"
+  --ring-color "${primary}99"
+  --ring-clear-color "$secondary"
+  --ring-ver-color "$ok"
+  --ring-wrong-color "$err"
+  --key-hl-color "$secondary"
+  --bs-hl-color "$err"
+  --line-color "00000000"
+  --separator-color "00000000"
+  --text-color "$text"
+  --text-clear-color "$text"
+  --text-ver-color "$ok"
+  --text-wrong-color "$err"
+  --font "Space Grotesk"
+  --indicator-radius 88
+  --indicator-thickness 5
+)
+
+if [[ -f "$LAST_WP_FILE" ]]; then
+  wp="$(cat "$LAST_WP_FILE")"
+  if [[ -f "$wp" ]]; then
+    args+=(--image "$wp" --scaling fill)
+  fi
+fi
+
+exec swaylock "${args[@]}"

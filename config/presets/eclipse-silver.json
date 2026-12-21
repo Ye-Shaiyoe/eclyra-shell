@@ -1,0 +1,22 @@
+{
+  "name": "Eclipse Silver",
+  "id": "eclipse-silver",
+  "mode": "dark",
+  "source": "preset",
+  "wallpaper": "",
+  "colors": {
+    "background": "#0D0F14",
+    "surface": "#151821",
+    "surfaceElevated": "#1F2430",
+    "primary": "#C4CBE3",
+    "secondary": "#93C5FD",
+    "textPrimary": "#ECEFF7",
+    "textSecondary": "#8E96AB",
+    "border": "#C4CBE3",
+    "hover": "#FFFFFF",
+    "active": "#93C5FD",
+    "warning": "#F59E0B",
+    "error": "#F87171",
+    "success": "#4ADE80"
+  }
+}

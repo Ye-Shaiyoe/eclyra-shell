@@ -1,0 +1,22 @@
+{
+  "name": "Nebula Void",
+  "id": "nebula-void",
+  "mode": "dark",
+  "source": "preset",
+  "wallpaper": "",
+  "colors": {
+    "background": "#0B0D18",
+    "surface": "#121626",
+    "surfaceElevated": "#1B2036",
+    "primary": "#A78BFA",
+    "secondary": "#7DD3FC",
+    "textPrimary": "#E6E9F5",
+    "textSecondary": "#8F98B8",
+    "border": "#A78BFA",
+    "hover": "#FFFFFF",
+    "active": "#A78BFA",
+    "warning": "#FBBF24",
+    "error": "#F87171",
+    "success": "#34D399"
+  }
+}

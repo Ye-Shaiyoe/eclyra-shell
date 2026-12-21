@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# eclyra-wallpaper — Lightweight wallpaper manager backed by awww + cached thumbnails + matugen.
+# Usage:
+#   eclyra-wallpaper apply <path> [--no-theme] [--instant]
+#   eclyra-wallpaper restore
+#   eclyra-wallpaper ensure-daemon
+#   eclyra-wallpaper list [dir]
+#   eclyra-wallpaper thumb <path>
+#   eclyra-wallpaper auto-switch [dir]
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/eclyra"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/eclyra/thumbs"
+LAST_WP_FILE="$STATE_DIR/wallpaper"
+DEFAULT_WP_DIR="${ECLYRA_WALLPAPER_DIR:-$HOME/Pictures/Wallpapers}"
+
+mkdir -p "$STATE_DIR" "$CACHE_DIR"
+
+ensure_daemon() {
+  if ! command -v awww-daemon >/dev/null 2>&1; then
+    echo "eclyra-wallpaper: awww-daemon not found" >&2
+    return 1
+  fi
+  if ! pgrep -x awww-daemon >/dev/null 2>&1; then
+    nohup awww-daemon >/dev/null 2>&1 &
+    # Wait briefly for daemon socket to come up
+    local tries=0
+    while (( tries < 20 )); do
+      if awww query >/dev/null 2>&1; then
+        return 0
+      fi
+      sleep 0.1
+      tries=$((tries + 1))
+    done
+  fi
+}
+
+make_thumb() {
+  local src="$1"
+  if [[ ! -f "$src" ]]; then
+    echo ""
+    return 1
+  fi
+  local hash out_file
+  hash="$(printf '%s' "$src" | sha256sum | awk '{print substr($1,1,20)}')"
+  out_file="$CACHE_DIR/${hash}.jpg"
+  if [[ ! -f "$out_file" || "$src" -nt "$out_file" ]]; then
+    if command -v magick >/dev/null 2>&1; then
+      # Append [0] so animated GIF/WebP only decodes frame 0 for thumbnail
+      magick "${src}[0]" -thumbnail "320x180^" -gravity center -extent 320x180 -quality 82 -strip "$out_file" >/dev/null 2>&1 || return 1
+    else
+      printf '%s\n' "$src"
+      return 0
+    fi
+  fi
+  printf '%s\n' "$out_file"
+}
+
+apply_wallpaper() {
+  local img="$1"
+  shift || true
+  local do_theme=1
+  local instant=0
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --no-theme) do_theme=0 ;;
+      --instant) instant=1 ;;
+    esac
+    shift
+  done
+
+  if [[ ! -f "$img" ]]; then
+    echo "eclyra-wallpaper: file not found: $img" >&2
+    exit 1
+  fi
+
+  local abs_img
+  abs_img="$(realpath "$img")"
+
+  if ensure_daemon && command -v awww >/dev/null 2>&1; then
+    if (( instant == 1 )); then
+      awww img "$abs_img" --transition-type none
+    else
+      awww img "$abs_img" --transition-type fade --transition-duration 0.5 --transition-fps 60
+    fi
+  else
+    echo "eclyra-wallpaper: warning: awww unavailable, skipping wallpaper render" >&2
+  fi
+
+  printf '%s\n' "$abs_img" > "$LAST_WP_FILE"
+  make_thumb "$abs_img" >/dev/null 2>&1 || true
+
+  if (( do_theme == 1 )); then
+    "$SCRIPT_DIR/eclyra-theme" from-image "$abs_img" || true
+  fi
+}
+
+list_wallpapers() {
+  local dir="${1:-$DEFAULT_WP_DIR}"
+  if [[ ! -d "$dir" ]]; then
+    printf '[]\n'
+    return 0
+  fi
+
+  local tmp_list
+  tmp_list="$(mktemp)"
+  find "$dir" -maxdepth 3 -type f \( \
+    -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o \
+    -iname '*.webp' -o -iname '*.gif' \
+  \) | sort | while IFS= read -r file; do
+    local base thumb
+    base="$(basename "$file")"
+    thumb="$(make_thumb "$file" 2>/dev/null || printf '%s' "$file")"
+    jq -cn --arg path "$file" --arg name "$base" --arg thumb "$thumb" \
+      '{path: $path, name: $name, thumb: $thumb}'
+  done | jq -s '.' > "$tmp_list"
+  cat "$tmp_list"
+  rm -f "$tmp_list"
+}
+
+auto_switch() {
+  local dir="${1:-$DEFAULT_WP_DIR}"
+  if [[ ! -d "$dir" ]]; then
+    return 0
+  fi
+  local hour bucket target=""
+  hour="$(date +%H)"
+  if (( 10#$hour >= 5 && 10#$hour < 11 )); then
+    bucket="morning"
+  elif (( 10#$hour >= 11 && 10#$hour < 17 )); then
+    bucket="day"
+  elif (( 10#$hour >= 17 && 10#$hour < 20 )); then
+    bucket="evening"
+  else
+    bucket="night"
+  fi
+  target="$(find "$dir" -maxdepth 2 -type f \( -iname "*${bucket}*.jpg" -o -iname "*${bucket}*.png" -o -iname "*${bucket}*.webp" \) | sort | head -n 1 || true)"
+  if [[ -n "$target" ]]; then
+    apply_wallpaper "$target"
+  fi
+}
+
+cmd="${1:-restore}"
+case "$cmd" in
+  ensure-daemon)
+    ensure_daemon
+    ;;
+  apply)
+    if [[ $# -lt 2 ]]; then
+      echo "Usage: eclyra-wallpaper apply <path> [--no-theme] [--instant]" >&2
+      exit 1
+    fi
+    shift
+    apply_wallpaper "$@"
+    ;;
+  restore)
+    if [[ -f "$LAST_WP_FILE" ]]; then
+      saved="$(cat "$LAST_WP_FILE")"
+      if [[ -f "$saved" ]]; then
+        apply_wallpaper "$saved" --no-theme --instant
+      fi
+    else
+      ensure_daemon || true
+    fi
+    ;;
+  list)
+    list_wallpapers "${2:-$DEFAULT_WP_DIR}"
+    ;;
+  thumb)
+    if [[ $# -lt 2 ]]; then
+      echo "Usage: eclyra-wallpaper thumb <path>" >&2
+      exit 1
+    fi
+    make_thumb "$2"
+    ;;
+  auto-switch)
+    auto_switch "${2:-$DEFAULT_WP_DIR}"
+    ;;
+  *)
+    echo "Usage: eclyra-wallpaper {apply <path>|restore|ensure-daemon|list [dir]|thumb <path>|auto-switch [dir]}" >&2
+    exit 1
+    ;;
+esac

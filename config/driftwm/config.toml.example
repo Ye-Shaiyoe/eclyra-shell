@@ -1,0 +1,45 @@
+# ECLYRA-SHELL — DriftWM 0.23.0 Configuration Template
+# Validate with: driftwm --check-config --config config/driftwm/config.toml.example
+# Copy to ~/.config/driftwm/config.toml when you are ready to adopt it.
+
+autostart = [
+    "eclyra-session --mode quickshell"
+]
+
+[navigation.bookmarks]
+"core"   = [0, 0]
+"code"   = [1600, 0]
+"web"    = [-1600, 0]
+"media"  = [0, -1000]
+
+[keybindings]
+# ECLYRA-SHELL interactive overlays (Quickshell IPC via eclyra-ipc; falls back gracefully under Waybar)
+"mod+space"       = "spawn eclyra-ipc toggleLauncher"
+"mod+d"           = "spawn fuzzel --config ~/.local/state/eclyra/fuzzel.ini"
+"mod+c"           = "spawn eclyra-ipc toggleControlCenter"
+"mod+o"           = "spawn eclyra-ipc toggleOverview"
+"mod+m"           = "spawn eclyra-ipc toggleMusic"
+"mod+w"           = "spawn eclyra-ipc toggleWallpaper"
+"mod+n"           = "spawn eclyra-ipc toggleNotifications"
+"mod+shift+l"     = "spawn eclyra-lock"
+
+# Quick region jumps matching [navigation.bookmarks]
+"mod+1"           = "go-to-bookmark core"
+"mod+2"           = "go-to-bookmark code"
+"mod+3"           = "go-to-bookmark web"
+"mod+4"           = "go-to-bookmark media"
+
+# Hardware keys
+"XF86AudioRaiseVolume"   = "spawn wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+"
+"XF86AudioLowerVolume"   = "spawn wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+"XF86AudioMute"          = "spawn wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+"XF86AudioMicMute"       = "spawn wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"
+"XF86MonBrightnessUp"    = "spawn brightnessctl set +5%"
+"XF86MonBrightnessDown"  = "spawn brightnessctl set 5%-"
+"XF86AudioPlay"          = "spawn playerctl play-pause"
+"XF86AudioNext"          = "spawn playerctl next"
+"XF86AudioPrev"          = "spawn playerctl previous"
+
+# Utilities
+"Print"           = "spawn sh -c 'grim -g \"$(slurp)\" - | wl-copy && notify-send \"ECLYRA\" \"Screenshot copied\"'"
+"mod+shift+r"     = "reload-config"
