@@ -51,12 +51,14 @@ write_derived_files() {
   tmp_css="$(mktemp "$STATE_DIR/.colors.css.XXXXXX")"
   tmp_fuzzel="$(mktemp "$STATE_DIR/.fuzzel.ini.XXXXXX")"
 
-  local surface_alpha="0.88"
+  local surface_alpha="0.56"
   local border_alpha="0.22"
-  local hover_alpha="0.08"
+  local border_base="255, 255, 255"
+  local hover_alpha="0.10"
   if [[ "$mode" == "light" ]]; then
-    surface_alpha="0.90"
-    border_alpha="0.14"
+    surface_alpha="0.68"
+    border_alpha="0.72"
+    border_base="255, 255, 255"
     hover_alpha="0.06"
   fi
 
@@ -70,9 +72,9 @@ write_derived_files() {
 @define-color eclyra_secondary ${secondary};
 @define-color eclyra_text ${text_p};
 @define-color eclyra_text_dim ${text_s};
-@define-color eclyra_border rgba($(hex_to_rgb_csv "$border"), ${border_alpha});
+@define-color eclyra_border rgba(${border_base}, ${border_alpha});
 @define-color eclyra_hover rgba($(hex_to_rgb_csv "$hover"), ${hover_alpha});
-@define-color eclyra_active rgba($(hex_to_rgb_csv "$active"), 0.20);
+@define-color eclyra_active rgba($(hex_to_rgb_csv "$active"), 0.22);
 @define-color eclyra_warning ${warning};
 @define-color eclyra_error ${error};
 @define-color eclyra_success ${success};
@@ -80,11 +82,11 @@ EOF
   mv "$tmp_css" "$WAYBAR_CSS"
 
   local bg_hex primary_hex text_hex dim_hex sel_hex
-  bg_hex="$(strip_hash "$surface")e6"
+  bg_hex="$(strip_hash "$surface")94"
   primary_hex="$(strip_hash "$primary")ff"
   text_hex="$(strip_hash "$text_p")ff"
   dim_hex="$(strip_hash "$text_s")ff"
-  sel_hex="$(strip_hash "$elevated")ff"
+  sel_hex="$(strip_hash "$elevated")b8"
 
   cat > "$tmp_fuzzel" <<EOF
 [main]

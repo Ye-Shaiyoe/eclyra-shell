@@ -7,3 +7,4 @@ result-*
 __pycache__/
 *.pyc
 .direnv/
+eclyra_shell_plan.md

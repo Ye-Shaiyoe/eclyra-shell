@@ -10,6 +10,9 @@ import "../Connectivity"
 PanelWindow {
     id: win
 
+    property bool open: true
+    property bool _entered: false
+    readonly property bool _shown: open && _entered
     property string activeTab: "main" // main | network | bluetooth
     property bool powerConfirmOpen: false
 
@@ -24,7 +27,7 @@ PanelWindow {
     margins.right: Settings.panelMarginH
 
     implicitWidth: 356
-    implicitHeight: Math.min(620, bodyCol.implicitHeight + 28)
+    implicitHeight: Math.min(660, bodyCol.implicitHeight + 28)
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
 
@@ -32,15 +35,28 @@ PanelWindow {
     WlrLayershell.namespace: "eclyra:control-center"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
 
+    BackgroundEffect.blurRegion: Region { item: ccCard }
+
     Component.onCompleted: {
         BatteryService.refresh();
         BrightnessService.refresh();
         PowerService.refresh();
+        Qt.callLater(() => { win._entered = true; });
     }
 
     Surface {
+        id: ccCard
         anchors.fill: parent
         focus: true
+        opacity: win._shown ? 1.0 : 0.0
+        scale: win._shown ? 1.0 : 0.96
+        transformOrigin: Item.TopRight
+        transform: Translate {
+            y: win._shown ? 0 : -10
+            Behavior on y { NumberAnimation { duration: win._shown ? Theme.animPopup : Theme.animClose; easing.type: win._shown ? Easing.OutCubic : Easing.InCubic } }
+        }
+        Behavior on opacity { NumberAnimation { duration: win._shown ? Theme.animNormal : Theme.animClose; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: win._shown ? Theme.animPopup : Theme.animClose; easing.type: win._shown ? Easing.OutCubic : Easing.InCubic } }
         Keys.onEscapePressed: win.closeRequested()
 
         Column {
@@ -204,7 +220,7 @@ PanelWindow {
                     CosmicToggle {
                         width: (parent.width - 8) / 2
                         title: "Night Light"
-                        subtitle: PowerService.nightLightOn ? (Settings.nightLightTemp + "K") : "Off"
+                        subtitle: PowerService.nightLightOn ? (PowerService.nightLightTemp + "K") : "Off"
                         icon: "󰃜"
                         active: PowerService.nightLightOn
                         available: PowerService.nightLightAvailable
@@ -218,6 +234,24 @@ PanelWindow {
                         icon: NotificationService.dnd ? "󰂛" : "󰂚"
                         active: NotificationService.dnd
                         onClicked: NotificationService.toggleDnd()
+                    }
+
+                    CosmicToggle {
+                        width: (parent.width - 8) / 2
+                        title: "Caffeine"
+                        subtitle: PowerService.caffeineOn ? "Awake" : "Normal"
+                        icon: "󰅶"
+                        active: PowerService.caffeineOn
+                        onClicked: PowerService.toggleCaffeine()
+                    }
+
+                    CosmicToggle {
+                        width: (parent.width - 8) / 2
+                        title: "Glass"
+                        subtitle: Settings.glassMode === "clear" ? "Clear" : "Frosted"
+                        icon: "󰂵"
+                        active: Settings.glassMode === "clear"
+                        onClicked: Theme.toggleGlassMode()
                     }
                 }
 
@@ -300,6 +334,77 @@ PanelWindow {
                                 width: 34
                                 horizontalAlignment: Text.AlignRight
                                 text: BrightnessService.percent + "%"
+                                color: Theme.textSecondary
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        // Night Light Temperature slider (live when Night Light is enabled)
+                        Row {
+                            visible: PowerService.nightLightAvailable && PowerService.nightLightOn
+                            width: parent.width
+                            spacing: 8
+
+                            Icon {
+                                width: 28
+                                glyph: "󰃜"
+                                size: 14
+                                iconColor: Theme.warning
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            CosmicSlider {
+                                width: parent.width - 82
+                                from: 2500
+                                to: 6000
+                                step: 100
+                                value: PowerService.nightLightTemp
+                                accentColor: Theme.warning
+                                anchors.verticalCenter: parent.verticalCenter
+                                onMoved: val => PowerService.setNightLightTemp(val)
+                            }
+
+                            Text {
+                                width: 38
+                                horizontalAlignment: Text.AlignRight
+                                text: PowerService.nightLightTemp + "K"
+                                color: Theme.textSecondary
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        // Live Glass Transparency slider (monolith-style liquid glass control)
+                        Row {
+                            width: parent.width
+                            spacing: 8
+
+                            Icon {
+                                width: 28
+                                glyph: "󰂵"
+                                size: 13
+                                iconColor: Theme.primary
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            CosmicSlider {
+                                width: parent.width - 78
+                                from: 0.30
+                                to: 0.90
+                                step: 0.04
+                                value: Settings.panelOpacity
+                                accentColor: Theme.primary
+                                anchors.verticalCenter: parent.verticalCenter
+                                onMoved: val => Theme.setPanelOpacity(val)
+                            }
+
+                            Text {
+                                width: 34
+                                horizontalAlignment: Text.AlignRight
+                                text: Math.round(Settings.panelOpacity * 100) + "%"
                                 color: Theme.textSecondary
                                 font.family: Theme.fontMono
                                 font.pixelSize: 10

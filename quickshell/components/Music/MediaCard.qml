@@ -9,6 +9,9 @@ import "../Common"
 PanelWindow {
     id: win
 
+    property bool open: true
+    property bool _entered: false
+    readonly property bool _shown: open && _entered
     signal closeRequested()
 
     property real currentPos: MediaService.activePlayer?.position ?? 0
@@ -28,6 +31,8 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "eclyra:music"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+
+    BackgroundEffect.blurRegion: Region { item: mediaCard }
 
     // Sync position strictly while this popup is mounted & playing
     Timer {
@@ -51,9 +56,21 @@ PanelWindow {
         }
     }
 
+    Component.onCompleted: Qt.callLater(() => { win._entered = true; })
+
     Surface {
+        id: mediaCard
         anchors.fill: parent
         focus: true
+        opacity: win._shown ? 1.0 : 0.0
+        scale: win._shown ? 1.0 : 0.96
+        transformOrigin: Item.TopRight
+        transform: Translate {
+            y: win._shown ? 0 : -10
+            Behavior on y { NumberAnimation { duration: win._shown ? Theme.animPopup : Theme.animClose; easing.type: win._shown ? Easing.OutCubic : Easing.InCubic } }
+        }
+        Behavior on opacity { NumberAnimation { duration: win._shown ? Theme.animNormal : Theme.animClose; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: win._shown ? Theme.animPopup : Theme.animClose; easing.type: win._shown ? Easing.OutCubic : Easing.InCubic } }
         Keys.onEscapePressed: win.closeRequested()
 
         Column {

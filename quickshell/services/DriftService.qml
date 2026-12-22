@@ -90,6 +90,25 @@ Singleton {
     function togglePin(id: var, pinned: bool): void {
         if (id === undefined || id === null) return;
         runMsg(["pin", "--id", String(id), pinned ? "off" : "on"]);
+        refreshTimer.restart();
+    }
+
+    function suspendWindow(id: var): void {
+        if (id === undefined || id === null) return;
+        runMsg(["suspend", "--id", String(id)]);
+        refreshTimer.restart();
+    }
+
+    function relaunchWindow(id: var): void {
+        if (id === undefined || id === null) return;
+        runMsg(["relaunch", "--id", String(id)]);
+        refreshTimer.restart();
+    }
+
+    function setWindowOpacity(id: var, value: real): void {
+        if (id === undefined || id === null) return;
+        const clamped = Math.max(0.25, Math.min(1.0, value));
+        runMsg(["opacity", "--id", String(id), clamped.toFixed(2)]);
     }
 
     function setZoom(level: real): void {

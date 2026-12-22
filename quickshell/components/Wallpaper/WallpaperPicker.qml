@@ -10,6 +10,9 @@ import "../Common"
 PanelWindow {
     id: win
 
+    property bool open: true
+    property bool _entered: false
+    readonly property bool _shown: open && _entered
     signal closeRequested()
 
     property var wallpapers: []
@@ -23,11 +26,22 @@ PanelWindow {
     }
 
     function applyWallpaper(path: string): void {
-        applyProc.command = Settings.reduceMotion
-            ? ["eclyra-wallpaper", "apply", path, "--instant"]
-            : ["eclyra-wallpaper", "apply", path];
+        if (Settings.reduceMotion || Settings.wallpaperTransition === "none") {
+            applyProc.command = ["eclyra-wallpaper", "apply", path, "--instant"];
+        } else {
+            applyProc.command = [
+                "eclyra-wallpaper", "apply", path,
+                "--transition", Settings.wallpaperTransition,
+                "--duration", String(Settings.wallpaperDuration)
+            ];
+        }
         applyProc.running = false;
         applyProc.running = true;
+    }
+
+    function setTransition(type: string): void {
+        Settings.wallpaperTransition = type;
+        Settings.save();
     }
 
     anchors {
@@ -36,14 +50,20 @@ PanelWindow {
         right: true
         bottom: true
     }
-    color: Theme.withAlpha(Theme.background, Theme.isDark ? 0.45 : 0.28)
+    color: win._shown ? Theme.scrim : "transparent"
+    Behavior on color { ColorAnimation { duration: win._shown ? Theme.animPopup : Theme.animClose } }
     exclusionMode: ExclusionMode.Ignore
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "eclyra:wallpaper"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-    Component.onCompleted: reloadList()
+    BackgroundEffect.blurRegion: Region { item: wpCard }
+
+    Component.onCompleted: {
+        reloadList();
+        Qt.callLater(() => { win._entered = true; });
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -51,12 +71,21 @@ PanelWindow {
     }
 
     Surface {
-        width: Math.min(720, parent.width - 40)
-        height: Math.min(460, parent.height - 84)
+        id: wpCard
+        width: Math.min(760, parent.width - 40)
+        height: Math.min(490, parent.height - 80)
         anchors.centerIn: parent
         elevated: true
         activeOutline: true
         focus: true
+        opacity: win._shown ? 1.0 : 0.0
+        scale: win._shown ? 1.0 : 0.94
+        transform: Translate {
+            y: win._shown ? 0 : 12
+            Behavior on y { NumberAnimation { duration: win._shown ? Theme.animPopup : Theme.animClose; easing.type: win._shown ? Easing.OutCubic : Easing.InCubic } }
+        }
+        Behavior on opacity { NumberAnimation { duration: win._shown ? Theme.animNormal : Theme.animClose; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: win._shown ? Theme.animPopup : Theme.animClose; easing.type: win._shown ? Easing.OutCubic : Easing.InCubic } }
         Keys.onEscapePressed: win.closeRequested()
 
         MouseArea { anchors.fill: parent }
@@ -122,9 +151,9 @@ PanelWindow {
             // Thumbnail Grid
             Rectangle {
                 width: parent.width
-                height: parent.height - 96
+                height: parent.height - 128
                 radius: Theme.radiusMd
-                color: Theme.background
+                color: Theme.withAlpha(Theme.rawBackground, Theme.isDark ? 0.42 : 0.36)
                 border.width: 1
                 border.color: Theme.border
                 clip: true
@@ -233,13 +262,48 @@ PanelWindow {
                 }
             }
 
+            // Wallpaper Transition selector strip
+            Row {
+                width: parent.width
+                spacing: 6
+
+                Text {
+                    text: "Transition:"
+                    width: 64
+                    color: Theme.textSecondary
+                    font.family: Theme.fontBody
+                    font.pixelSize: Theme.fontXs
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Repeater {
+                    model: [
+                        { id: "grow", label: "Grow" },
+                        { id: "fade", label: "Fade" },
+                        { id: "wipe", label: "Wipe" },
+                        { id: "wave", label: "Wave" },
+                        { id: "outer", label: "Outer" },
+                        { id: "random", label: "Random" },
+                        { id: "none", label: "Instant" }
+                    ]
+                    delegate: CosmicButton {
+                        required property var modelData
+                        compact: true
+                        text: modelData.label
+                        active: Settings.wallpaperTransition === modelData.id
+                        onClicked: win.setTransition(modelData.id)
+                    }
+                }
+            }
+
             // Manual color presets strip
             Row {
                 width: parent.width
-                spacing: 8
+                spacing: 6
 
                 Text {
                     text: "Presets:"
+                    width: 64
                     color: Theme.textSecondary
                     font.family: Theme.fontBody
                     font.pixelSize: Theme.fontXs

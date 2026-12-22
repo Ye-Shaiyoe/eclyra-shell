@@ -108,10 +108,18 @@ driftwm --check-config
 | `eclyra-lock` | Trigger Quickshell native lock (fallback to themed `swaylock`) |
 | `eclyra-lock --fallback` | Lock directly via themed `swaylock` |
 | `eclyra-ipc toggleLauncher` | Toggle Application Launcher (`mod+space`) |
+| `eclyra-ipc toggleClipboard` | Open Clipboard History (`mod+v`, `:clip` mode) |
+| `eclyra-ipc toggleCommands` | Open Quick Commands Palette (`>` mode) |
+| `eclyra-ipc toggleWindowSwitcher` | Jump to any DriftWM window (`:win` mode) |
+| `eclyra-ipc toggleGlassMode` | Toggle Clear / Frosted liquid glass |
+| `eclyra-ipc toggleCaffeine` | Toggle Keep Awake (`IdleInhibitor`) |
 | `eclyra-ipc toggleControlCenter` | Toggle Control Center (`mod+c`) |
 | `eclyra-ipc toggleOverview` | Toggle Celestial Canvas Overview (`mod+o`) |
 | `eclyra-ipc toggleMusic` | Toggle MPRIS Music Player (`mod+m`) |
 | `eclyra-ipc toggleWallpaper` | Toggle Wallpaper Picker (`mod+w`) |
+| `eclyra-ipc toggleCapture` | Open Interactive Capture Bar (`mod+shift+s`) |
+| `eclyra-ipc toggleCalendar` | Open Calendar & Dual-Battery Wh Popover (click clock) |
+| `eclyra-capture region --copy` | Grab region to clipboard (`Print`) |
 | `eclyra-ipc toggleNotifications` | Toggle Notification Center (`mod+n`) |
 
 ---

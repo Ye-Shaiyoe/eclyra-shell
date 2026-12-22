@@ -6,6 +6,24 @@ autostart = [
     "eclyra-session --mode quickshell"
 ]
 
+[background]
+# Disable DriftWM's built-in dot-grid so awww wallpapers on the background layer stay visible
+type = "none"
+
+[effects]
+# Tuned for crisp monolith-style glass blur while staying responsive on Intel UHD 620
+blur_radius = 8
+blur_strength = 0.72
+animate_blur_fps = 12
+animation_speed = 0.5
+
+[decorations]
+corner_radius = 13
+border_width = 1
+border_color = "#ffffff33"
+border_color_focused = "#a78bfa88"
+shadow = true
+
 [navigation.bookmarks]
 "core"   = [0, 0]
 "code"   = [1600, 0]
@@ -15,12 +33,14 @@ autostart = [
 [keybindings]
 # ECLYRA-SHELL interactive overlays (Quickshell IPC via eclyra-ipc; falls back gracefully under Waybar)
 "mod+space"       = "spawn eclyra-ipc toggleLauncher"
+"mod+v"           = "spawn eclyra-ipc toggleClipboard"
 "mod+d"           = "spawn fuzzel --config ~/.local/state/eclyra/fuzzel.ini"
 "mod+c"           = "spawn eclyra-ipc toggleControlCenter"
 "mod+o"           = "spawn eclyra-ipc toggleOverview"
 "mod+m"           = "spawn eclyra-ipc toggleMusic"
 "mod+w"           = "spawn eclyra-ipc toggleWallpaper"
 "mod+n"           = "spawn eclyra-ipc toggleNotifications"
+"mod+shift+s"     = "spawn eclyra-ipc toggleCapture"
 "mod+shift+l"     = "spawn eclyra-lock"
 
 # Quick region jumps matching [navigation.bookmarks]
@@ -41,5 +61,5 @@ autostart = [
 "XF86AudioPrev"          = "spawn playerctl previous"
 
 # Utilities
-"Print"           = "spawn sh -c 'grim -g \"$(slurp)\" - | wl-copy && notify-send \"ECLYRA\" \"Screenshot copied\"'"
+"Print"           = "spawn eclyra-capture region --copy"
 "mod+shift+r"     = "reload-config"

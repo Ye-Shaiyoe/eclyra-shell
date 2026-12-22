@@ -32,20 +32,38 @@ Singleton {
     property color error: "#F87171"
     property color success: "#34D399"
 
-    // Derived obsidian-translucent tokens (crisp depth without expensive blur shaders)
+    // Derived liquid-glass translucent tokens (monolith clear/frosted aesthetic)
+    readonly property bool isClearGlass: Settings.glassMode === "clear"
+    readonly property real glassAlpha: Math.max(0.28, Math.min(0.92, Settings.panelOpacity))
     readonly property color background: rawBackground
-    readonly property color surface: withAlpha(rawSurface, isDark ? 0.88 : 0.90)
-    readonly property color surfaceStrong: withAlpha(rawSurface, isDark ? 0.94 : 0.96)
-    readonly property color surfaceElevated: withAlpha(rawSurfaceElevated, isDark ? 0.94 : 0.96)
-    readonly property color surfaceSoft: withAlpha(rawSurfaceElevated, isDark ? 0.56 : 0.68)
-    readonly property color border: withAlpha(rawBorder, isDark ? 0.22 : 0.14)
-    readonly property color borderStrong: withAlpha(primary, isDark ? 0.48 : 0.40)
-    readonly property color rimHighlight: isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.78)
-    readonly property color hover: withAlpha(rawHover, isDark ? 0.07 : 0.05)
-    readonly property color pressed: withAlpha(rawHover, isDark ? 0.12 : 0.09)
-    readonly property color active: withAlpha(rawActive, isDark ? 0.18 : 0.13)
-    readonly property color primarySoft: withAlpha(primary, isDark ? 0.16 : 0.12)
-    readonly property color secondarySoft: withAlpha(secondary, isDark ? 0.15 : 0.11)
+    readonly property color surface: withAlpha(rawSurface, isDark ? glassAlpha : Math.min(0.86, glassAlpha + 0.14))
+    readonly property color surfaceStrong: withAlpha(rawSurface, isDark ? Math.min(0.90, glassAlpha + (isClearGlass ? 0.18 : 0.24)) : Math.min(0.92, glassAlpha + 0.22))
+    readonly property color surfaceElevated: withAlpha(rawSurfaceElevated, isDark ? Math.min(0.84, glassAlpha + (isClearGlass ? 0.08 : 0.16)) : Math.min(0.90, glassAlpha + 0.20))
+    readonly property color surfaceSoft: isDark
+        ? Qt.rgba(1, 1, 1, isClearGlass ? 0.07 : 0.09)
+        : Qt.rgba(0.08, 0.10, 0.16, 0.055)
+    readonly property color scrim: withAlpha(rawBackground, isDark ? 0.26 : 0.16)
+    readonly property color border: isDark
+        ? Qt.rgba(1, 1, 1, isClearGlass ? 0.22 : 0.14)
+        : Qt.rgba(1, 1, 1, 0.72)
+    readonly property color borderStrong: withAlpha(primary, isDark ? 0.62 : 0.48)
+    readonly property color rimHighlight: isDark
+        ? Qt.rgba(1, 1, 1, isClearGlass ? 0.30 : 0.18)
+        : Qt.rgba(1, 1, 1, 0.92)
+    readonly property color glassSheenTop: isDark
+        ? Qt.rgba(1, 1, 1, isClearGlass ? 0.11 : 0.07)
+        : Qt.rgba(1, 1, 1, 0.56)
+    readonly property color glassSheenMid: isDark
+        ? Qt.rgba(1, 1, 1, isClearGlass ? 0.02 : 0.01)
+        : Qt.rgba(1, 1, 1, 0.16)
+    readonly property color glassBottomRim: isDark
+        ? Qt.rgba(1, 1, 1, isClearGlass ? 0.09 : 0.05)
+        : Qt.rgba(0.08, 0.10, 0.16, 0.08)
+    readonly property color hover: withAlpha(rawHover, isDark ? 0.10 : 0.06)
+    readonly property color pressed: withAlpha(rawHover, isDark ? 0.16 : 0.11)
+    readonly property color active: withAlpha(rawActive, isDark ? 0.22 : 0.15)
+    readonly property color primarySoft: withAlpha(primary, isDark ? 0.20 : 0.14)
+    readonly property color secondarySoft: withAlpha(secondary, isDark ? 0.18 : 0.12)
     readonly property color textOnPrimary: isDark ? "#0B0D18" : "#FFFFFF"
 
     // Typography (all verified installed on host)
@@ -68,15 +86,16 @@ Singleton {
     readonly property int space3: 12
     readonly property int space4: 16
     readonly property int space5: 20
-    readonly property int radiusSm: 6
+    readonly property int radiusSm: 7
     readonly property int radiusMd: 10
-    readonly property int radiusLg: 13
+    readonly property int radiusLg: Settings.cornerRadius
     readonly property int radiusPill: 999
 
-    // Motion tokens (disciplined, hardware-friendly; disabled when reduceMotion is on)
-    readonly property int animFast: Settings.reduceMotion ? 0 : 110
-    readonly property int animNormal: Settings.reduceMotion ? 0 : 165
-    readonly property int animPopup: Settings.reduceMotion ? 0 : 195
+    // Motion tokens (silky smooth hardware-friendly transforms; disabled when reduceMotion is on)
+    readonly property int animFast: Settings.reduceMotion ? 0 : 120
+    readonly property int animNormal: Settings.reduceMotion ? 0 : 185
+    readonly property int animPopup: Settings.reduceMotion ? 0 : 225
+    readonly property int animClose: Settings.reduceMotion ? 0 : 145
 
     function withAlpha(col: color, a: real): color {
         return Qt.rgba(col.r, col.g, col.b, a);
@@ -120,6 +139,17 @@ Singleton {
         themeCmd.command = ["eclyra-theme", "toggle-mode"];
         themeCmd.running = false;
         themeCmd.running = true;
+    }
+
+    function toggleGlassMode(): void {
+        Settings.glassMode = (Settings.glassMode === "clear") ? "frosted" : "clear";
+        Settings.panelOpacity = (Settings.glassMode === "clear") ? 0.54 : 0.72;
+        Settings.save();
+    }
+
+    function setPanelOpacity(alpha: real): void {
+        Settings.panelOpacity = Math.max(0.28, Math.min(0.92, alpha));
+        Settings.save();
     }
 
     FileView {

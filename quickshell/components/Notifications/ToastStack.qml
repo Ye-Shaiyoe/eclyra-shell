@@ -43,6 +43,9 @@ PanelWindow {
                 height: cardCol.implicitHeight + 20
                 elevated: true
                 activeOutline: modelData.urgency === 2
+                opacity: 0.0
+                Component.onCompleted: opacity = 1.0
+                Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
                 Timer {
                     interval: modelData.urgency === 2 ? 9000 : 4800

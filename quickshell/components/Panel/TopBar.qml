@@ -27,6 +27,15 @@ PanelWindow {
     WlrLayershell.namespace: "eclyra:panel"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
+    // Native Wayland backdrop blur where compositor supports ext-background-effect-v1
+    BackgroundEffect.blurRegion: Region { item: bar }
+
+    // Native Wayland Caffeine / Idle Inhibitor (zero external daemon!)
+    IdleInhibitor {
+        window: panel
+        enabled: PowerService.caffeineOn
+    }
+
     Surface {
         id: bar
         anchors.left: parent.left
@@ -36,7 +45,7 @@ PanelWindow {
         anchors.rightMargin: Settings.panelMarginH
         anchors.topMargin: Settings.panelMarginTop
         height: Settings.panelHeight
-        radius: 11
+        radius: Theme.radiusLg
 
         // ── LEFT: ECLYRA identity + DriftWM Bookmarks & Zoom ────────────────
         Row {
@@ -56,6 +65,7 @@ PanelWindow {
                     : (brandMouse.containsMouse ? Theme.hover : "transparent")
                 border.width: panel.activeOverlay === "launcher" ? 1 : 0
                 border.color: Theme.borderStrong
+                Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
                 Text {
                     anchors.centerIn: parent
@@ -213,6 +223,16 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
             }
 
+            // Capture shortcut icon
+            CosmicButton {
+                compact: true
+                icon: "󰆞"
+                iconSize: 12
+                active: panel.activeOverlay === "capture"
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: panel.toggleOverlay("capture", "")
+            }
+
             // Wallpaper shortcut icon
             CosmicButton {
                 compact: true
@@ -221,6 +241,18 @@ PanelWindow {
                 active: panel.activeOverlay === "wallpaper"
                 anchors.verticalCenter: parent.verticalCenter
                 onClicked: panel.toggleOverlay("wallpaper", "")
+            }
+
+            // Caffeine active indicator (hidden when off for minimal clutter)
+            CosmicButton {
+                visible: PowerService.caffeineOn
+                compact: true
+                icon: "󰅶"
+                iconSize: 12
+                active: true
+                accentColor: Theme.warning
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: PowerService.toggleCaffeine()
             }
 
             // Network
@@ -393,15 +425,16 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
             }
 
-            // Clock & short date
+            // Clock & short date (left-click: Calendar & Battery Wh; right-click: Control Center)
             Rectangle {
                 height: 22
                 width: clockRow.implicitWidth + 14
                 radius: Theme.radiusPill
                 anchors.verticalCenter: parent.verticalCenter
-                color: panel.activeOverlay === "control"
+                color: (panel.activeOverlay === "calendar" || panel.activeOverlay === "control")
                     ? Theme.primarySoft
                     : (clockMouse.containsMouse ? Theme.hover : "transparent")
+                Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
                 Row {
                     id: clockRow
@@ -430,8 +463,15 @@ PanelWindow {
                     id: clockMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: panel.toggleOverlay("control", "main")
+                    onClicked: event => {
+                        if (event.button === Qt.RightButton) {
+                            panel.toggleOverlay("control", "main");
+                        } else {
+                            panel.toggleOverlay("calendar", "");
+                        }
+                    }
                 }
             }
         }

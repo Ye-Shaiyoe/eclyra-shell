@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # eclyra-wallpaper — Lightweight wallpaper manager backed by awww + cached thumbnails + matugen.
 # Usage:
-#   eclyra-wallpaper apply <path> [--no-theme] [--instant]
+#   eclyra-wallpaper apply <path> [--no-theme] [--instant] [--transition <type>] [--duration <sec>]
 #   eclyra-wallpaper restore
 #   eclyra-wallpaper ensure-daemon
 #   eclyra-wallpaper list [dir]
@@ -19,22 +19,25 @@ DEFAULT_WP_DIR="${ECLYRA_WALLPAPER_DIR:-$HOME/Pictures/Wallpapers}"
 mkdir -p "$STATE_DIR" "$CACHE_DIR"
 
 ensure_daemon() {
-  if ! command -v awww-daemon >/dev/null 2>&1; then
+  if ! command -v awww-daemon >/dev/null 2>&1 || ! command -v awww >/dev/null 2>&1; then
     echo "eclyra-wallpaper: awww-daemon not found" >&2
     return 1
   fi
-  if ! pgrep -x awww-daemon >/dev/null 2>&1; then
-    nohup awww-daemon >/dev/null 2>&1 &
-    # Wait briefly for daemon socket to come up
-    local tries=0
-    while (( tries < 20 )); do
-      if awww query >/dev/null 2>&1; then
-        return 0
-      fi
-      sleep 0.1
-      tries=$((tries + 1))
-    done
+  # Check per-WAYLAND_DISPLAY socket via `awww query` (safe with nested compositors)
+  if awww query >/dev/null 2>&1; then
+    return 0
   fi
+  nohup awww-daemon </dev/null >/dev/null 2>&1 &
+  # Wait briefly for daemon socket to come up on this display
+  local tries=0
+  while (( tries < 25 )); do
+    if awww query >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  return 1
 }
 
 make_thumb() {
@@ -63,11 +66,21 @@ apply_wallpaper() {
   shift || true
   local do_theme=1
   local instant=0
+  local transition="grow"
+  local duration="0.9"
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --no-theme) do_theme=0 ;;
       --instant) instant=1 ;;
+      --transition)
+        transition="${2:-grow}"
+        shift
+        ;;
+      --duration)
+        duration="${2:-0.9}"
+        shift
+        ;;
     esac
     shift
   done
@@ -81,10 +94,29 @@ apply_wallpaper() {
   abs_img="$(realpath "$img")"
 
   if ensure_daemon && command -v awww >/dev/null 2>&1; then
-    if (( instant == 1 )); then
+    if (( instant == 1 )) || [[ "$transition" == "none" ]]; then
       awww img "$abs_img" --transition-type none
     else
-      awww img "$abs_img" --transition-type fade --transition-duration 0.5 --transition-fps 60
+      case "$transition" in
+        fade|wipe|wave|grow|outer|center|any|random|left|right|top|bottom|simple) ;;
+        *) transition="grow" ;;
+      esac
+      local extra_args=()
+      if [[ "$transition" == "wipe" || "$transition" == "wave" ]]; then
+        extra_args+=(--transition-angle 30)
+      fi
+      if [[ "$transition" == "grow" || "$transition" == "outer" || "$transition" == "any" ]]; then
+        extra_args+=(--transition-pos center)
+      fi
+      if [[ "$transition" == "wave" ]]; then
+        extra_args+=(--transition-wave 24,18)
+      fi
+      awww img "$abs_img" \
+        --transition-type "$transition" \
+        --transition-duration "$duration" \
+        --transition-fps 60 \
+        --transition-bezier .22,1,.36,1 \
+        "${extra_args[@]}"
     fi
   else
     echo "eclyra-wallpaper: warning: awww unavailable, skipping wallpaper render" >&2

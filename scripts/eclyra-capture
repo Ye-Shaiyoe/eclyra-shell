@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# eclyra-capture — Lightweight screenshot utility for DriftWM (grim + slurp + driftwm msg screenshot).
+# Usage: eclyra-capture {region|full|canvas} [--copy|--save]
+
+set -euo pipefail
+
+mode="${1:-region}"
+shift || true
+action="copy"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --copy) action="copy" ;;
+    --save) action="save" ;;
+    *) echo "eclyra-capture: unknown flag '$1'" >&2; exit 1 ;;
+  esac
+  shift
+done
+
+SHOT_DIR="${ECLYRA_SCREENSHOT_DIR:-$HOME/Pictures/Screenshots}"
+mkdir -p "$SHOT_DIR"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+OUT_FILE="$SHOT_DIR/eclyra-${mode}-${STAMP}.png"
+
+notify() {
+  local title="$1"
+  local body="$2"
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "ECLYRA Capture" "$title" "$body" >/dev/null 2>&1 || true
+  fi
+}
+
+case "$mode" in
+  region)
+    if ! command -v grim >/dev/null 2>&1 || ! command -v slurp >/dev/null 2>&1; then
+      notify "Capture failed" "grim or slurp not installed"
+      exit 1
+    fi
+    geom="$(slurp 2>/dev/null || true)"
+    if [[ -z "$geom" ]]; then
+      exit 0
+    fi
+    if [[ "$action" == "copy" ]]; then
+      grim -g "$geom" - | wl-copy
+      notify "Region copied" "Copied selection to clipboard"
+    else
+      grim -g "$geom" "$OUT_FILE"
+      wl-copy < "$OUT_FILE" 2>/dev/null || true
+      notify "Region saved" "$OUT_FILE"
+    fi
+    ;;
+  full)
+    if ! command -v grim >/dev/null 2>&1; then
+      notify "Capture failed" "grim not installed"
+      exit 1
+    fi
+    if [[ "$action" == "copy" ]]; then
+      grim - | wl-copy
+      notify "Screen copied" "Copied full screen to clipboard"
+    else
+      grim "$OUT_FILE"
+      wl-copy < "$OUT_FILE" 2>/dev/null || true
+      notify "Screen saved" "$OUT_FILE"
+    fi
+    ;;
+  canvas)
+    if ! command -v driftwm >/dev/null 2>&1; then
+      notify "Capture failed" "driftwm not available"
+      exit 1
+    fi
+    if [[ "$action" == "copy" ]]; then
+      driftwm msg screenshot all -o - | wl-copy
+      notify "Canvas copied" "Copied full DriftWM canvas"
+    else
+      driftwm msg screenshot all -o "$OUT_FILE"
+      wl-copy < "$OUT_FILE" 2>/dev/null || true
+      notify "Canvas saved" "$OUT_FILE"
+    fi
+    ;;
+  *)
+    echo "Usage: eclyra-capture {region|full|canvas} [--copy|--save]" >&2
+    exit 1
+    ;;
+esac

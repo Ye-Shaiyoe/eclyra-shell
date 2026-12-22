@@ -74,6 +74,17 @@ if (( ENABLE_WALLPAPER == 1 )); then
   "$SCRIPT_DIR/eclyra-wallpaper" restore </dev/null >/dev/null 2>&1 9>&- &
 fi
 
+# Start clipboard history watchers (only when cliphist & wl-paste exist and not already watching)
+CLIP_PIDS=()
+if command -v wl-paste >/dev/null 2>&1 && command -v cliphist >/dev/null 2>&1; then
+  if ! pgrep -f 'wl-paste.*cliphist' >/dev/null 2>&1; then
+    wl-paste --type text --watch cliphist store </dev/null >/dev/null 2>&1 9>&- &
+    CLIP_PIDS+=($!)
+    wl-paste --type image --watch cliphist store </dev/null >/dev/null 2>&1 9>&- &
+    CLIP_PIDS+=($!)
+  fi
+fi
+
 # Optional idle auto-lock + DPMS off (skipped inside nested winit dev sessions)
 IDLE_PID=""
 if (( ENABLE_IDLE == 1 )) && command -v swayidle >/dev/null 2>&1; then
@@ -97,6 +108,9 @@ cleanup() {
   if [[ -n "$IDLE_PID" ]]; then
     kill "$IDLE_PID" >/dev/null 2>&1 || true
   fi
+  for cpid in "${CLIP_PIDS[@]:-}"; do
+    [[ -n "$cpid" ]] && kill "$cpid" >/dev/null 2>&1 || true
+  done
   rm -f "$QS_PID_FILE"
 }
 trap cleanup EXIT INT TERM

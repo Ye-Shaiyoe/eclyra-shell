@@ -72,7 +72,7 @@
               cp -r scripts $out/share/eclyra-shell/
               chmod +x $out/share/eclyra-shell/scripts/*
 
-              for bin in eclyra-session eclyra-ipc eclyra-drift-bridge eclyra-wallpaper eclyra-theme eclyra-lock; do
+              for bin in eclyra-session eclyra-ipc eclyra-capture eclyra-drift-bridge eclyra-wallpaper eclyra-theme eclyra-lock; do
                 makeWrapper "$out/share/eclyra-shell/scripts/$bin" "$out/bin/$bin" \
                   --set ECLYRA_ROOT "$out/share/eclyra-shell" \
                   --prefix PATH : "${pkgs.lib.makeBinPath runtimeDeps}:$out/bin"

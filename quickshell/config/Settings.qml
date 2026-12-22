@@ -17,12 +17,18 @@ Singleton {
     property bool showActiveWindowTitle: true
     property bool showMediaInBar: true
     property string wallpaperDir: defaultWallpaperDir
-    property int panelHeight: 32
-    property int panelMarginH: 6
-    property int panelMarginTop: 4
+    property int panelHeight: 34
+    property int panelMarginH: 8
+    property int panelMarginTop: 6
+    property real panelOpacity: 0.54
+    property string glassMode: "clear" // clear | frosted
+    property int cornerRadius: 13
     property string nightLightTemp: "4000"
     property bool autoWallpaperSchedule: false
+    property string wallpaperTransition: "grow" // grow | fade | wipe | wave | random | none
+    property real wallpaperDuration: 0.9
     property bool dndEnabled: false
+    property bool enableOsd: true
     property var recentApps: []
 
     property bool _loaded: false
@@ -38,9 +44,15 @@ Singleton {
             panelHeight: root.panelHeight,
             panelMarginH: root.panelMarginH,
             panelMarginTop: root.panelMarginTop,
+            panelOpacity: root.panelOpacity,
+            glassMode: root.glassMode,
+            cornerRadius: root.cornerRadius,
             nightLightTemp: root.nightLightTemp,
             autoWallpaperSchedule: root.autoWallpaperSchedule,
+            wallpaperTransition: root.wallpaperTransition,
+            wallpaperDuration: root.wallpaperDuration,
             dndEnabled: root.dndEnabled,
+            enableOsd: root.enableOsd,
             recentApps: root.recentApps
         };
         settingsWriter.command = [
@@ -75,9 +87,15 @@ Singleton {
             if (typeof data.panelHeight === "number") root.panelHeight = Math.max(28, Math.min(44, Math.round(data.panelHeight)));
             if (typeof data.panelMarginH === "number") root.panelMarginH = Math.max(0, Math.min(24, Math.round(data.panelMarginH)));
             if (typeof data.panelMarginTop === "number") root.panelMarginTop = Math.max(0, Math.min(16, Math.round(data.panelMarginTop)));
+            if (typeof data.panelOpacity === "number") root.panelOpacity = Math.max(0.28, Math.min(0.92, data.panelOpacity));
+            if (data.glassMode === "clear" || data.glassMode === "frosted") root.glassMode = data.glassMode;
+            if (typeof data.cornerRadius === "number") root.cornerRadius = Math.max(6, Math.min(20, Math.round(data.cornerRadius)));
             if (typeof data.nightLightTemp === "string") root.nightLightTemp = data.nightLightTemp;
             if (typeof data.autoWallpaperSchedule === "boolean") root.autoWallpaperSchedule = data.autoWallpaperSchedule;
+            if (typeof data.wallpaperTransition === "string") root.wallpaperTransition = data.wallpaperTransition;
+            if (typeof data.wallpaperDuration === "number") root.wallpaperDuration = Math.max(0.2, Math.min(2.5, data.wallpaperDuration));
             if (typeof data.dndEnabled === "boolean") root.dndEnabled = data.dndEnabled;
+            if (typeof data.enableOsd === "boolean") root.enableOsd = data.enableOsd;
             if (Array.isArray(data.recentApps)) root.recentApps = data.recentApps;
         } catch (e) {
             console.warn("ECLYRA Settings: failed to parse settings.json:", e);
